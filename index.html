@@ -1,0 +1,971 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>c2gg · Codeberg → GitHub + GitLab</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --panel-2: #f9fafb; --text: #111827; --muted: #6b7280; --faint: #9ca3af;
+    --line: #e5e7eb; --line-2: #eef0f3;
+    --accent: #4f46e5; --accent-2: #4338ca; --accent-soft: #eef2ff; --accent-text: #fff;
+    --ok: #047857; --ok-soft: #ecfdf5; --warn: #b45309; --warn-soft: #fffbeb; --err: #b91c1c; --err-soft: #fef2f2;
+    --info: #1d4ed8; --info-soft: #eff6ff;
+    --field: #fff; --shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06);
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0d12; --panel: #12151c; --panel-2: #161a23; --text: #e8eaf0; --muted: #9098a9; --faint: #646c7d;
+      --line: #232835; --line-2: #1b1f2a;
+      --accent: #7c74ff; --accent-2: #8f88ff; --accent-soft: #1e1b3a;
+      --ok: #34d399; --ok-soft: #0f2a21; --warn: #fbbf24; --warn-soft: #2b2210; --err: #f87171; --err-soft: #2d1515;
+      --info: #60a5fa; --info-soft: #132239;
+      --field: #0e1117; --shadow: 0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  [hidden] { display: none !important; }
+  .muted { color: var(--muted); } .small { font-size: 12.5px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .between { justify-content: space-between; }
+
+  /* top bar */
+  .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    height: 60px; padding: 0 28px; background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), #06b6d4); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px; letter-spacing: -.02em; }
+  .brand h1 { font-size: 15px; margin: 0; font-weight: 700; letter-spacing: -.01em; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+  .flow { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .flow .tag { padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--text); font-weight: 500; }
+
+  /* layout */
+  .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 24px; padding: 24px 28px 40px; align-items: start; }
+  body[data-view="setup"] .layout { grid-template-columns: minmax(0, 1fr); }
+  body[data-view="locked"] .layout, body[data-view="blocked"] .layout, body[data-view="loading"] .layout { display: none; }
+  body:not([data-view="locked"]) #lockScreen, body:not([data-view="blocked"]) #blockedScreen { display: none; }
+  .gate { min-height: calc(100vh - 60px); display: grid; place-items: center; padding: 24px; }
+  .gate-card { width: min(420px, 100%); padding: 28px; display: grid; gap: 16px; text-align: center; }
+  .gate-card h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+  .gate-card p { margin: 0; color: var(--muted); }
+  .gate-card form { display: grid; gap: 12px; text-align: left; }
+  .gate-icon { width: 52px; height: 52px; margin: 0 auto; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: var(--accent-soft); }
+  .gate-icon.err { background: var(--err-soft); color: var(--err); font-weight: 800; }
+  .top-right { display: flex; align-items: center; gap: 16px; }
+  .top-actions { display: flex; gap: 8px; }
+  .top-actions button { height: 32px; padding: 0 12px; font-size: 12.5px; }
+  .m-body input { width: 100%; }
+  body[data-view="setup"] .side, body[data-view="setup"] #reposCard,
+  body[data-view="edit"] #reposCard { display: none !important; }
+  .side { display: grid; gap: 16px; position: sticky; top: 84px; }
+  .main { display: grid; gap: 16px; min-width: 0; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line-2); }
+  .panel-head h2 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: .01em; }
+  .panel-body { padding: 16px 18px; }
+  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); font-weight: 600; }
+
+  /* controls */
+  label { display: grid; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+  input[type=text], input[type=password], input[type=search] {
+    width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--field); color: var(--text); font: inherit; font-size: 14px; transition: border-color .15s, box-shadow .15s; }
+  input::placeholder { color: var(--faint); }
+  input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  input:disabled { opacity: .6; }
+  button { font: inherit; font-size: 13.5px; font-weight: 600; height: 38px; padding: 0 16px; border-radius: 9px; border: 1px solid transparent; cursor: pointer;
+    background: var(--accent); color: var(--accent-text); transition: background .15s, transform .1s; white-space: nowrap; }
+  button:hover:not(:disabled) { background: var(--accent-2); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
+  button.ghost:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+  button.link { background: none; border: 0; color: var(--accent); height: auto; padding: 0; font-size: 12.5px; }
+  button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.block { width: 100%; }
+  .hint { font-size: 12px; font-weight: 400; color: var(--faint); }
+  .check-row { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text); font-weight: 400; cursor: pointer; }
+  .check-row input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
+
+  /* accounts summary */
+  .acc { display: grid; gap: 2px; }
+  .acc-item { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+  .acc-item:last-child { border-bottom: 0; padding-bottom: 0; } .acc-item:first-child { padding-top: 0; }
+  .site-icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; }
+  .si-cb { background: #2185d0; } .si-gh { background: #24292f; } .si-gl { background: #e2432a; }
+  @media (prefers-color-scheme: dark) { .si-gh { background: #3b4250; } }
+  .acc-name { font-weight: 600; font-size: 13.5px; word-break: break-all; }
+  .acc-sub { font-size: 12px; color: var(--muted); }
+  .acc .check { margin-top: 6px; color: var(--muted); }
+
+  /* run */
+  .run-form { display: grid; gap: 12px; }
+  .progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+  .phase { font-size: 12.5px; color: var(--muted); min-height: 0; }
+  .phase:empty, #summary:empty { display: none; }
+  /* dialog */
+  dialog.modal { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--line); border-radius: 16px;
+    background: var(--panel); color: var(--text); box-shadow: 0 24px 64px rgba(0,0,0,.35); overflow: hidden; }
+  dialog.modal::backdrop { background: rgba(8,10,15,.55); backdrop-filter: blur(3px); }
+  dialog.modal[open] { display: flex; flex-direction: column; animation: pop .16s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+  .m-head { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: center; padding: 22px 22px 0; }
+  .m-icon { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; font-size: 17px; }
+  .m-icon.busy { background: var(--accent-soft); } .m-icon.busy .spin { width: 18px; height: 18px; border-width: 2.5px; }
+  .m-icon.ok { background: var(--ok-soft); color: var(--ok); } .m-icon.warn { background: var(--warn-soft); color: var(--warn); }
+  .m-icon.err { background: var(--err-soft); color: var(--err); } .m-icon.info { background: var(--info-soft); color: var(--info); }
+  .m-head h3 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
+  .m-text { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+  .m-body { padding: 16px 22px 0; overflow: auto; display: grid; gap: 12px; }
+  .m-body:empty { display: none; }
+  .m-progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .m-progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+  .m-progress.indet div { width: 35%; animation: indet 1.2s ease-in-out infinite; }
+  @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+  dialog.modal:focus { outline: none; }
+  .m-step { font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; }
+  .m-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; max-height: 300px; overflow: auto; }
+  .m-list li { padding: 9px 12px; border-bottom: 1px solid var(--line-2); font-size: 13px; display: grid; gap: 2px; }
+  .m-list li:last-child { border-bottom: 0; }
+  .m-list b { font-weight: 600; word-break: break-all; }
+  .m-list span { color: var(--muted); }
+  .m-list .ok { color: var(--ok); } .m-list .warn { color: var(--warn); } .m-list .fail { color: var(--err); }
+  .m-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 20px 22px 22px; }
+  .m-foot:empty { padding-top: 0; }
+  @media (prefers-reduced-motion: reduce) { dialog.modal[open], .m-progress.indet div { animation: none; } .m-progress div { transition: none; } }
+  .note-actions { display: flex; gap: 8px; margin-top: 8px; } .note-actions button { height: 30px; font-size: 12.5px; }
+  .banner { padding: 10px 12px; border-radius: 9px; background: var(--err-soft); color: var(--err); font-size: 13px; border: 1px solid color-mix(in srgb, var(--err) 25%, transparent); }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .stat { text-align: left; height: auto; padding: 16px 18px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); display: grid; gap: 4px; font-weight: 400; }
+  .stat:hover:not(:disabled) { background: var(--panel-2); }
+  .stat .num { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat .lbl { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .stat .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .stat.active { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+
+  /* table */
+  .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line-2); }
+  .toolbar input { max-width: 340px; }
+  .table-wrap { overflow: visible; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  th { position: sticky; top: 60px; z-index: 1; background: var(--panel-2); text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 600; padding: 10px 18px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 12px 18px; border-bottom: 1px solid var(--line-2); vertical-align: middle; font-size: 13.5px; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: var(--panel-2); }
+  td.name { min-width: 160px; }
+  td.name a { font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+  td.name a:hover { color: var(--accent); }
+  td.copy { width: 90px; white-space: nowrap; }
+  td.state { width: 120px; white-space: nowrap; }
+  td.msg { color: var(--muted); min-width: 200px; }
+  tr.error td.msg { color: var(--err); } tr.warn td.msg { color: var(--text); }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid transparent; text-decoration: none; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .p-ok { color: var(--ok); background: var(--ok-soft); }
+  .p-warn { color: var(--warn); background: var(--warn-soft); }
+  .p-err { color: var(--err); background: var(--err-soft); }
+  .p-info { color: var(--info); background: var(--info-soft); }
+  .p-none { color: var(--muted); background: var(--panel-2); border-color: var(--line); }
+  a.pill:hover { filter: brightness(.95); text-decoration: underline; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } .progress div, input, button { transition: none; } }
+  .panel > .table-wrap { border-radius: 0 0 var(--radius) var(--radius); }
+  .empty { text-align: center; color: var(--muted); padding: 48px 18px; }
+
+  /* setup form */
+  .setup-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+  .setup-intro h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.01em; }
+  .setup-intro p { margin: 0; color: var(--muted); }
+  .sites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .site-card { display: grid; gap: 14px; align-content: start; }
+  .site-card .head { display: flex; gap: 12px; align-items: center; }
+  .site-card .head b { display: block; font-size: 14px; }
+  .site-card .head span { font-size: 12px; color: var(--muted); }
+  .check { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; line-height: 1.45; }
+  .check:empty { display: none; }
+  .check.ok { color: var(--ok); background: var(--ok-soft); } .check.warn { color: var(--warn); background: var(--warn-soft); } .check.fail { color: var(--err); background: var(--err-soft); }
+  .pw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 16px; align-items: end; }
+  .pw .row { grid-column: 3; }
+  .form-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .help { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .help > div { padding: 16px 18px; border-right: 1px solid var(--line-2); }
+  .help > div:last-child { border-right: 0; }
+  .help ol { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+  .help b { color: var(--text); font-weight: 600; }
+  .why { display: grid; grid-template-columns: 34px 1fr; gap: 14px; align-items: start; padding: 14px 18px; border-radius: var(--radius);
+    background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
+  .why-icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-weight: 800; color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, transparent); }
+  .why b { font-size: 13.5px; }
+  .why p { margin: 2px 0 0; color: var(--text); font-size: 13.5px; }
+  .why-side .panel-body { line-height: 1.55; }
+  .why-links { display: block; margin-top: 6px; color: var(--muted); }
+  .why-links a { color: var(--accent); font-weight: 500; text-decoration: none; }
+  .why-links a:hover { text-decoration: underline; }
+  .lock { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+
+  @media (max-width: 1280px) {
+    .flow { display: none; }
+    /* table becomes a list of cards when there isn't room for all columns */
+    thead { display: none; }
+    table, tbody { display: block; }
+    tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 14px; border-bottom: 1px solid var(--line-2); }
+    tbody tr:last-child { border-bottom: 0; }
+    tbody tr td, tbody tr td.name, tbody tr td.msg, tbody tr td.copy, tbody tr td.state { display: block; padding: 0; border: 0; background: none !important; width: auto; min-width: 0; }
+    td.copy { display: flex !important; }
+    tbody tr:hover td { background: none; }
+    td.name { grid-column: 1; align-self: center; }
+    td.state { grid-column: 2; grid-row: 1; justify-self: end; }
+    td.copy { grid-column: span 1; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+    td.copy:nth-child(3)::before { content: "GitHub"; }
+    td.copy:nth-child(4)::before { content: "GitLab"; }
+    td.copy:nth-child(4) { justify-self: end; }
+    td.msg { grid-column: 1 / -1; min-width: 0; font-size: 13px; }
+    tr.warn, tr.error { background: none; }
+    tr.error { box-shadow: inset 3px 0 0 var(--err); } tr.warn { box-shadow: inset 3px 0 0 var(--warn); } tr.planned { box-shadow: inset 3px 0 0 var(--info); }
+
+  }
+  @media (max-width: 1100px) {
+    .layout { grid-template-columns: 300px minmax(0, 1fr); padding: 20px; gap: 20px; }
+    .sites, .help { grid-template-columns: 1fr; }
+    .help > div { border-right: 0; border-bottom: 1px solid var(--line-2); }
+    .help > div:last-child { border-bottom: 0; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 800px) {
+    .topbar { position: static; padding: 0 14px; }
+    .brand p { display: none; }
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .gate { min-height: calc(100vh - 110px); padding: 16px; }
+    .gate-card { padding: 22px 18px; }
+
+    /* one column; sidebar panels flow into the page: accounts, run, repos, then "why" last */
+    .layout { grid-template-columns: minmax(0, 1fr); padding: 14px; gap: 14px; }
+    .side { display: contents; }
+    #accountsCard { order: 1; } #runCard { order: 2; } .layout > .main { order: 3; } .why-side { order: 4; }
+    body[data-view="edit"] #accountsCard, body[data-view="edit"] #runCard, body[data-view="edit"] .why-side { display: none; }
+
+    .stats { gap: 10px; }
+    .stat { padding: 12px 14px; }
+    .stat .num { font-size: 22px; }
+    .toolbar { flex-wrap: wrap; padding: 12px 14px; }
+    .toolbar input { max-width: none; }
+
+    /* setup form */
+    .setup-intro { align-items: stretch; }
+    .setup-intro > button { width: 100%; }
+    .pw { grid-template-columns: 1fr; } .pw .row { grid-column: auto; }
+    .pw .row { width: 100%; } .pw .row button { flex: 1; }
+    .form-foot { flex-direction: column; align-items: stretch; }
+    .why { grid-template-columns: 1fr; }
+    .why-icon { display: none; }
+
+    /* dialogs */
+    dialog.modal { width: calc(100vw - 20px); max-height: calc(100vh - 20px); }
+    .m-head { padding: 18px 16px 0; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+    .m-icon { width: 34px; height: 34px; }
+    .m-body { padding: 14px 16px 0; }
+    .m-foot { padding: 16px; }
+    .m-foot button { flex: 1; }
+    th { position: static; }
+  }
+  @media (max-width: 600px) {
+    /* top bar: brand on one row, actions on their own full-width row */
+    .topbar { height: auto; flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
+    .top-right, .top-actions { width: 100%; }
+    .top-actions button { flex: 1; padding: 0 8px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 380px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat .lbl { font-size: 11.5px; }
+    .top-actions button { font-size: 12px; padding: 0 4px; }
+  }
+</style>
+</head>
+<body data-view="loading">
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">c2</div>
+    <div><h1>c2gg</h1><p>Codeberg mirrors to GitHub and GitLab</p></div>
+  </div>
+  <div class="top-right">
+    <div class="flow"><span class="tag">Codeberg</span>→<span class="tag">GitHub</span>+<span class="tag">GitLab</span><span>· private, synced on every push</span></div>
+    <div class="top-actions" id="topActions" hidden>
+      <button type="button" class="ghost" id="exportBtn" title="Download your settings to use on another computer">Export config</button>
+      <button type="button" class="ghost" id="importBtn" title="Load settings exported from c2gg">Import config</button>
+      <button type="button" class="ghost" id="lockBtn" title="Lock the page">Lock</button>
+    </div>
+  </div>
+</header>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<section class="gate" id="lockScreen">
+  <div class="panel gate-card">
+    <div class="gate-icon">🔒</div>
+    <div><h2>c2gg is locked</h2><p>Enter your password to continue.</p></div>
+    <form id="unlockForm">
+      <label>Password<input type="password" id="unlockPassword" autocomplete="current-password" autofocus></label>
+      <button type="submit" class="block">Unlock</button>
+    </form>
+    <p class="small">After 5 wrong passwords in a row the server locks for everyone until it is restarted.</p>
+  </div>
+</section>
+
+<section class="gate" id="blockedScreen">
+  <div class="panel gate-card">
+    <div class="gate-icon err">✕</div>
+    <div><h2>Locked: too many wrong passwords</h2><p>Someone entered a wrong password 5 times in a row, so c2gg stopped answering. Restart the server on the computer it runs on to use it again.</p></div>
+  </div>
+</section>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="side">
+    <section class="panel" id="accountsCard">
+      <div class="panel-head"><h2>Accounts</h2><button class="link" id="editBtn" hidden>Edit</button></div>
+      <div class="panel-body acc" id="accountsView" hidden>
+        <div class="acc-item"><div class="site-icon si-cb">CB</div><div><div class="acc-name" id="vCodeberg"></div><div class="acc-sub">Source</div><div class="check" data-acc="codeberg"></div></div></div>
+        <div class="acc-item"><div class="site-icon si-gh">GH</div><div><div class="acc-name" id="vGithub"></div><div class="acc-sub" id="vGithubKind"></div><div class="check" data-acc="github"></div></div></div>
+        <div class="acc-item"><div class="site-icon si-gl">GL</div><div><div class="acc-name" id="vGitlab"></div><div class="acc-sub" id="vExpires"></div><div class="check" data-acc="gitlab"></div></div></div>
+      </div>
+      <div class="panel-body small muted" id="editingNote" hidden>Editing your accounts on the right.</div>
+    </section>
+
+    <section class="panel" id="runCard" hidden>
+      <div class="panel-head"><h2>Run</h2></div>
+      <div class="panel-body run-form">
+        <form class="run-form" id="runForm">
+          <label class="check-row"><input type="checkbox" id="recheck"> Re-check all repos, not only new ones</label>
+          <button type="button" id="checkBtn" class="block ghost">Check</button>
+          <button type="submit" id="startBtn" class="block" disabled>Start</button>
+          <div class="small muted" id="startHint">Press Check to test your tokens first.</div>
+        </form>
+        <div class="banner" id="tokenNote" hidden>
+          <b>Start is off until your tokens are fixed.</b> <span id="tokenMsg"></span>
+          <div class="note-actions"><button type="button" class="ghost" id="fixBtn">Edit accounts</button></div>
+        </div>
+        <div class="small muted" id="summary"></div>
+        <div class="phase" id="phase"></div>
+        <div class="banner" id="runError" hidden></div>
+      </div>
+    </section>
+    <section class="panel why-side">
+      <div class="panel-head"><h2>Why this exists</h2></div>
+      <div class="panel-body small muted">In July 2026 Codeberg changed its rules: projects mostly written by AI tools (like Claude or Codex) are no longer allowed and can be removed. Many of my own apps were built mostly with AI, so this keeps a private copy of every Codeberg repo on GitHub and GitLab. If Codeberg ever removes one, the code is still safe. <span class="why-links">Read more: <a href="https://codeberg.org/codeberg/org/src/branch/main/TermsOfUse.md" target="_blank" rel="noopener">Codeberg Terms of Use (§ 2.1.7)</a> · <a href="https://www.omgubuntu.co.uk/2026/07/codeberg-bans-ai-generated-code" target="_blank" rel="noopener">OMG! Ubuntu article</a></span></div>
+    </section>
+
+  </aside>
+
+  <main class="main">
+    <!-- Setup / edit accounts -->
+    <form id="accountsForm" class="main" hidden autocomplete="off">
+      <div class="setup-intro">
+        <div>
+          <h2 id="setupTitle">Connect your accounts</h2>
+          <p>Each Codeberg repo gets a private copy on GitHub and GitLab, kept in sync by Codeberg on every push.</p>
+        </div>
+        <button type="button" class="ghost" id="setupImportBtn">Import config</button>
+      </div>
+      <section class="why">
+        <div class="why-icon">!</div>
+        <div><b>Why this exists</b><p>In July 2026 Codeberg changed its rules: projects mostly written by AI tools (like Claude or Codex) are no longer allowed and can be removed. Many of my own apps were built mostly with AI, so this keeps a private copy of every Codeberg repo on GitHub and GitLab. If Codeberg ever removes one, the code is still safe. <span class="why-links">Read more: <a href="https://codeberg.org/codeberg/org/src/branch/main/TermsOfUse.md" target="_blank" rel="noopener">Codeberg Terms of Use (§ 2.1.7)</a> · <a href="https://www.omgubuntu.co.uk/2026/07/codeberg-bans-ai-generated-code" target="_blank" rel="noopener">OMG! Ubuntu article</a></span></p></div>
+      </section>
+      <div class="sites">
+        <section class="panel panel-body site-card">
+          <div class="head"><div class="site-icon si-cb">CB</div><div><b>Codeberg</b><span>Where your repos live</span></div></div>
+          <label>Access token<input type="password" name="codeberg" placeholder="Repository: read and write"></label>
+          <div class="check" data-check="codeberg"></div>
+        </section>
+        <section class="panel panel-body site-card">
+          <div class="head"><div class="site-icon si-gh">GH</div><div><b>GitHub</b><span>First copy</span></div></div>
+          <label>Access token<input type="password" name="github" placeholder="Scopes: repo, workflow"></label>
+          <label><span>Organization <span style="font-weight:400;color:var(--faint)">· optional</span></span><input type="text" name="githubOrg" placeholder="Name or link, e.g. my-org or github.com/my-org"><span class="hint">Leave empty to use your own profile. You can paste the whole link.</span></label>
+          <div class="check" data-check="github"></div>
+        </section>
+        <section class="panel panel-body site-card">
+          <div class="head"><div class="site-icon si-gl">GL</div><div><b>GitLab</b><span>Second copy</span></div></div>
+          <label>Access token<input type="password" name="gitlab" placeholder="Scopes: api, write_repository"></label>
+          <label><span>Group <span style="font-weight:400;color:var(--faint)">· optional</span></span><input type="text" name="gitlabGroup" placeholder="Name or link, e.g. my-group or gitlab.com/my-group"><span class="hint">Leave empty to use your own profile. You can paste the whole link.</span></label>
+          <div class="check" data-check="gitlab"></div>
+        </section>
+      </div>
+      <section class="panel panel-body" style="display:grid; gap:14px">
+        <div class="pw">
+          <label class="pwf">Password to lock the tokens<input type="password" name="password" autocomplete="new-password"></label>
+          <label class="pwf">Same password again<input type="password" name="password2" autocomplete="new-password"></label>
+          <div class="row">
+            <button type="button" class="ghost" id="cancelEdit" hidden>Cancel</button>
+            <button type="submit" id="saveBtn">Check &amp; save</button>
+          </div>
+        </div>
+        <div class="form-foot">
+          <div class="lock">🔒 Tokens are saved only on this computer, encrypted with your password. The password itself is never saved. Once unlocked, c2gg doesn't ask again until the server restarts or you press Lock.</div>
+          <div class="check fail" id="formError"></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Where to get the tokens</h2></div>
+        <div class="help">
+          <div><div class="eyebrow">Codeberg</div><ol><li>Settings → Applications</li><li>Generate new token, access: <b>All</b></li><li>Permission <b>repository</b>: Read and write</li></ol></div>
+          <div><div class="eyebrow">GitHub</div><ol><li>Settings → Developer settings → Personal access tokens → Tokens (classic)</li><li>Tick <b>repo</b> and <b>workflow</b></li><li>Expiration: No expiration</li></ol></div>
+          <div><div class="eyebrow">GitLab</div><ol><li>Avatar → Edit profile → Access tokens</li><li>Tick <b>api</b> and <b>write_repository</b></li><li>Pick the latest expiry date allowed</li></ol></div>
+        </div>
+      </section>
+    </form>
+
+    <!-- Repos -->
+    <div class="main" id="reposCard" hidden>
+      <div class="stats">
+        <button class="stat active" data-filter="all"><span class="num" id="cAll">0</span><span class="lbl">All repos</span></button>
+        <button class="stat" data-filter="mirrored"><span class="num" id="cMirrored">0</span><span class="lbl"><span class="dot" style="background:var(--ok)"></span>Mirrored</span></button>
+        <button class="stat" data-filter="pending"><span class="num" id="cPending">0</span><span class="lbl"><span class="dot" style="background:var(--info)"></span>To do</span></button>
+        <button class="stat" data-filter="problems"><span class="num" id="cProblems">0</span><span class="lbl"><span class="dot" style="background:var(--warn)"></span>Needs a look</span></button>
+      </div>
+      <section class="panel">
+        <div class="toolbar">
+          <input type="search" id="search" placeholder="Search repositories…">
+          <span class="small muted" id="shownCount"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Repository</th><th>Status</th><th>GitHub</th><th>GitLab</th><th>Details</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="emptyRows" hidden>No repositories match.</div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<dialog class="modal" id="modal" aria-labelledby="mTitle">
+  <div class="m-head"><div class="m-icon" id="mIcon"></div><div><h3 id="mTitle"></h3><p class="m-text" id="mText"></p></div></div>
+  <div class="m-body" id="mBody"></div>
+  <div class="m-foot" id="mFoot"></div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let meta = null;
+let filter = 'all';
+const rows = new Map(); // name -> { name, github, gitlab, status, msg, glPath }
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (iso) => iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+
+// ---------- session ----------
+// The server stays unlocked for everyone after the first unlock (until Lock or a restart), so the page keeps nothing.
+
+// fetch; switches to the lock / blocked screen when the server says so.
+async function api(url, { method = 'GET', body } = {}) {
+  const res = await fetch(url, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 423) { showBlocked(); throw new Error('Too many wrong passwords. Restart the server to use c2gg again.'); }
+  if (res.status === 401) {
+    const out = await res.json();
+    if (out.blocked) showBlocked();
+    else if (out.error === 'Locked.') showLocked();
+    const err = new Error(out.error); err.handled = out.error === 'Locked.' || out.blocked; throw err;
+  }
+  return res;
+}
+
+function setView(v) {
+  document.body.dataset.view = v;
+  $('topActions').hidden = v !== 'app' && v !== 'edit';
+}
+
+function showBlocked() { closeModal(); setView('blocked'); }
+
+function showLocked() {
+  closeModal();
+  resetHealth();
+  meta = null;
+  rows.clear();
+  setView('locked');
+  $('unlockPassword').value = '';
+  setTimeout(() => $('unlockPassword').focus());
+}
+
+// ---------- dialog ----------
+// One dialog for everything: busy (blocks the page), confirm, and results.
+
+const modal = $('modal');
+let modalLocked = false;
+modal.addEventListener('cancel', (e) => { if (modalLocked) e.preventDefault(); }); // no Esc while working
+
+const ICONS = { ok: '✓', warn: '!', err: '✕', info: 'i' };
+
+function openModal({ kind, title, text = '', body = '', actions = [] }) {
+  modalLocked = kind === 'busy';
+  $('mIcon').className = `m-icon ${kind}`;
+  $('mIcon').innerHTML = kind === 'busy' ? '<span class="spin"></span>' : ICONS[kind] || '';
+  $('mTitle').textContent = title;
+  $('mText').textContent = text;
+  $('mBody').innerHTML = body;
+  $('mFoot').innerHTML = '';
+  for (const a of actions) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = a.label;
+    if (a.ghost) b.className = 'ghost';
+    b.onclick = () => { closeModal(); a.onClick?.(); };
+    $('mFoot').append(b);
+  }
+  if (!modal.open) modal.showModal();
+  $('mFoot').lastElementChild?.focus();
+}
+
+function closeModal() { modalLocked = false; if (modal.open) modal.close(); }
+
+// Busy dialog with a live step line and progress bar.
+function busyModal(title, text) {
+  openModal({ kind: 'busy', title, text, body: '<div class="m-progress indet" id="mProg"><div id="mBar"></div></div><div class="m-step"><span id="mStep">Starting…</span><span id="mCount"></span></div>' });
+}
+function busyStep(step, done, total) {
+  if (step != null) $('mStep').textContent = step;
+  if (total) { $('mProg').classList.remove('indet'); $('mBar').style.width = `${Math.round((done / total) * 100)}%`; $('mCount').textContent = `${done} / ${total}`; }
+}
+
+const okBtn = (onClick) => [{ label: 'OK', onClick }];
+const listHtml = (items) => `<ul class="m-list">${items.map(([name, text, cls = '']) => `<li><b>${esc(name)}</b><span class="${cls}">${esc(text)}</span></li>`).join('')}</ul>`;
+
+// ---------- accounts ----------
+
+function showAccounts(editing) {
+  const has = !!meta;
+  setView(!has ? 'setup' : editing ? 'edit' : 'app');
+  $('setupTitle').textContent = has ? 'Edit accounts' : 'Connect your accounts';
+  $('editingNote').hidden = !(has && editing);
+  $('accountsView').hidden = editing || !has;
+  $('accountsForm').hidden = !editing && has;
+  $('editBtn').hidden = editing || !has;
+  $('cancelEdit').hidden = !has;
+  $('runCard').hidden = !has;
+  if (has) {
+    $('vCodeberg').textContent = meta.codebergUser;
+    $('vGithub').textContent = meta.githubOwner;
+    $('vGithubKind').textContent = meta.githubOrg ? 'Organization' : 'Your profile';
+    $('vGitlab').textContent = meta.gitlabNamespace;
+    $('vExpires').textContent = `${meta.gitlabGroup ? 'Group' : 'Your profile'}${meta.gitlabExpires ? ` · token expires ${meta.gitlabExpires}` : ''}`;
+    const f = $('accountsForm');
+    f.githubOrg.value = meta.githubOrg || '';
+    f.gitlabGroup.value = meta.gitlabGroup || '';
+  }
+  // Tokens already saved: token fields may stay empty (kept), and the password is the one the server holds.
+  for (const n of ['codeberg', 'github', 'gitlab']) {
+    const i = $('accountsForm')[n];
+    i.dataset.ph ??= i.placeholder;
+    i.placeholder = has ? 'Saved, leave empty to keep' : i.dataset.ph;
+  }
+  document.querySelectorAll('.pwf').forEach((l) => { l.hidden = has; });
+}
+
+// Accepts a name or a pasted link and returns just the org / group path.
+// "https://github.com/orgs/acme/people" -> "acme"; "gitlab.com/groups/acme/sub/-/edit" -> "acme/sub"
+function ownerFrom(input, site) {
+  let v = String(input || '').trim().replace(/^@/, '');
+  v = v.replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '');
+  v = v.replace(new RegExp(`^${site}\\.com/?`, 'i'), '');
+  v = v.split(/[?#]/)[0].replace(/\/-\/.*$/, '').replace(/\.git$/, '');
+  const parts = v.split('/').filter(Boolean);
+  if (parts[0] === (site === 'github' ? 'orgs' : 'groups')) parts.shift();
+  return site === 'github' ? (parts[0] || '') : parts.join('/');
+}
+
+for (const [field, site] of [['githubOrg', 'github'], ['gitlabGroup', 'gitlab']]) {
+  const input = $('accountsForm')[field];
+  const tidy = () => { input.value = ownerFrom(input.value, site); };
+  input.addEventListener('paste', () => setTimeout(tidy)); // show the parsed name right after pasting
+  input.addEventListener('change', tidy);
+}
+
+$('editBtn').onclick = () => showAccounts(true);
+$('cancelEdit').onclick = () => showAccounts(false);
+
+$('accountsForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const data = Object.fromEntries(new FormData(f));
+  document.querySelectorAll('[data-check]').forEach((el) => { el.textContent = ''; el.className = 'check'; });
+  $('formError').textContent = '';
+  if (!meta) {
+    if (!data.codeberg || !data.github || !data.gitlab) return ($('formError').textContent = 'Paste all three tokens.');
+    if (!data.password) return ($('formError').textContent = 'Choose a password.');
+    if (data.password !== data.password2) return ($('formError').textContent = 'The two passwords are not the same.');
+  }
+
+  busyModal('Checking your tokens', 'Signing in to Codeberg, GitHub and GitLab. Nothing is saved until all three pass.');
+  busyStep('This usually takes a few seconds…');
+  try {
+    const out = await (await api('/api/save', { method: 'POST', body: data })).json();
+    if (out.error) {
+      openModal({ kind: 'err', title: 'Couldn\'t save', text: out.error, actions: okBtn() });
+      return;
+    }
+    const names = { codeberg: 'Codeberg', github: 'GitHub', gitlab: 'GitLab' };
+    for (const [k, c] of Object.entries(out.checks)) {
+      const el = document.querySelector(`[data-check="${k}"]`);
+      el.className = `check ${c.state}`;
+      el.textContent = `${c.state === 'fail' ? '✕' : c.state === 'warn' ? '!' : '✓'} ${c.msg}`;
+    }
+    const body = listHtml(Object.entries(out.checks).map(([k, c]) => [names[k], c.msg, c.state]));
+    if (out.saved) {
+      f.querySelectorAll('input[type=password]').forEach((i) => (i.value = ''));
+      await loadState();
+      const warn = Object.values(out.checks).some((c) => c.state === 'warn');
+      openModal({ kind: warn ? 'warn' : 'ok', title: 'Accounts saved', text: warn ? 'Saved, with a note to look at.' : 'All three accounts work.', body, actions: okBtn(() => showAccounts(false)) });
+    } else {
+      openModal({ kind: 'err', title: 'Some tokens need attention', text: 'Nothing was saved. Fix the ones marked below and try again.', body, actions: okBtn() });
+    }
+  } catch (err) {
+    openModal({ kind: 'err', title: 'Couldn\'t reach the app', text: err.message, actions: okBtn() });
+  }
+};
+
+// ---------- token health ----------
+// Manual: press Check. Start stays off until all three tokens pass, and goes off again on load, unlock, lock, save and import.
+
+let tokenOk = false, healthSeq = 0;
+const SITES = { codeberg: 'Codeberg', github: 'GitHub', gitlab: 'GitLab' };
+
+// state: 'unchecked' | 'checking' | 'done' (then checks / error say how it went)
+function showHealth(state, checks, error) {
+  tokenOk = state === 'done' && !error && Object.values(checks).every((c) => c.state !== 'fail');
+  for (const k of Object.keys(SITES)) {
+    const el = document.querySelector(`[data-acc="${k}"]`), c = checks?.[k];
+    el.className = `check ${c ? c.state : ''}`;
+    el.textContent = c ? `${c.state === 'fail' ? '✕' : c.state === 'warn' ? '!' : '✓'} ${c.msg}` : state === 'checking' ? 'Checking…' : '';
+  }
+  const fails = Object.entries(checks || {}).filter(([, c]) => c.state === 'fail');
+  $('tokenNote').hidden = state !== 'done' || tokenOk;
+  $('tokenMsg').textContent = error || fails.map(([k, c]) => `${SITES[k]}: ${c.msg}`).join(' ');
+  $('startHint').textContent = state === 'unchecked' ? 'Press Check to test your tokens first.' : state === 'checking' ? 'Checking your tokens…' : '';
+  $('startBtn').disabled = !tokenOk;
+  $('checkBtn').disabled = state === 'checking';
+}
+
+const resetHealth = () => { healthSeq++; showHealth('unchecked'); };
+
+async function checkHealth() {
+  const seq = ++healthSeq;
+  showHealth('checking');
+  let out;
+  try { out = await (await api('/api/check?fresh=1')).json(); }
+  catch (err) { if (err.handled) return; out = { error: err.message }; }
+  if (seq === healthSeq) showHealth('done', out.checks, out.error);
+}
+$('checkBtn').onclick = checkHealth;
+$('fixBtn').onclick = () => showAccounts(true);
+
+// ---------- table ----------
+
+const isProblem = (r) => r.status === 'warn' || r.status === 'error';
+
+const STATUS = {
+  skip: ['p-ok', 'Mirrored'], ok: ['p-ok', 'Mirrored'], warn: ['p-warn', 'Mirrored · note'], error: ['p-err', 'Error'],
+  planned: ['p-info', 'Planned'], pending: ['p-none', 'Not mirrored'], working: ['p-info', 'Working'],
+};
+
+function cell(site, r) {
+  const v = r[site];
+  const url = site === 'github'
+    ? `https://github.com/${meta.githubOwner}/${r.name}`
+    : `https://gitlab.com/${meta.gitlabNamespace}/${r.glPath || r.name}`;
+  if (v === 'ok') return `<a class="pill p-ok" href="${esc(url)}" target="_blank" title="Open copy">Open</a>`;
+  if (v === 'error') return '<span class="pill p-err">Failed</span>';
+  if (v === 'working') return '<span class="spin" aria-label="Working"></span>';
+  return '<span class="muted">—</span>';
+}
+
+const isTodo = (r) => r.status === 'pending' || r.status === 'planned';
+const isMirrored = (r) => r.github === 'ok' && r.gitlab === 'ok';
+
+function render() {
+  if (!meta) { $('reposCard').hidden = true; return; }
+  const list = [...rows.values()];
+  $('cAll').textContent = list.length;
+  $('cMirrored').textContent = list.filter(isMirrored).length;
+  $('cProblems').textContent = list.filter(isProblem).length;
+  $('cPending').textContent = list.filter(isTodo).length;
+  const q = $('search').value.trim().toLowerCase();
+  const byFilter = { all: () => true, mirrored: isMirrored, problems: isProblem, pending: isTodo }[filter];
+  const shown = list.filter((r) => byFilter(r) && (!q || r.name.toLowerCase().includes(q)));
+  $('rows').innerHTML = shown.map((r) => {
+    const [cls, label] = STATUS[r.status] || STATUS.pending;
+    const state = r.status === 'working' ? `<span class="pill p-info"><span class="spin" style="width:10px;height:10px"></span>Working</span>` : `<span class="pill ${cls}">${label}</span>`;
+    return `
+    <tr class="${esc(r.status)}">
+      <td class="name"><a href="https://codeberg.org/${esc(meta.codebergUser)}/${esc(r.name)}" target="_blank" title="Open on Codeberg">${esc(r.name)}</a></td>
+      <td class="state">${state}</td>
+      <td class="copy">${cell('github', r)}</td>
+      <td class="copy">${cell('gitlab', r)}</td>
+      <td class="msg">${esc(r.msg)}</td>
+    </tr>`;
+  }).join('');
+  $('shownCount').textContent = `${shown.length} of ${list.length}`;
+  $('emptyRows').hidden = shown.length > 0;
+  $('reposCard').hidden = list.length === 0;
+}
+
+$('search').oninput = () => render();
+
+document.querySelectorAll('[data-filter]').forEach((b) => {
+  b.onclick = () => { setFilter(b.dataset.filter); render(); };
+});
+
+// ---------- run ----------
+// Start = look first (changes nothing). Confirm = do the work for the listed repos.
+
+let plan = null; // { password, names }
+
+function setFilter(f) {
+  filter = f;
+  document.querySelectorAll('[data-filter]').forEach((x) => x.classList.toggle('active', x.dataset.filter === f));
+}
+
+function showError(msg) {
+  $('runError').hidden = !msg;
+  $('runError').textContent = msg || '';
+}
+
+// POST starts a job and streams it; GET /api/job reattaches (past events, then live). Same events either way.
+async function stream(url, body, onEvent) {
+  const res = await api(url, { method: body === undefined ? 'GET' : 'POST', body });
+  if (!res.ok) throw new Error((await res.json()).error);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop();
+    for (const line of lines) if (line) { onEvent(JSON.parse(line)); render(); }
+  }
+  localStorage.setItem('c2gg-seen', res.headers.get('x-job')); // result was shown; don't replay it on reload
+}
+const attachJob = (onEvent) => stream('/api/job', undefined, onEvent);
+
+// Step 1: check (changes nothing)
+$('runForm').onsubmit = (e) => {
+  e.preventDefault();
+  showError('');
+  if (!tokenOk) return;
+  checkRepos((on) => stream('/api/plan', { recheck: $('recheck').checked }, on));
+};
+
+// go(onEvent) either starts the job or reattaches to it.
+async function checkRepos(go) {
+  busyModal('Checking your repos', 'Looking at what each repo still needs. Nothing is changed in this step.');
+  let total = 0, checked = 0;
+  try {
+    await go((ev) => {
+      if (ev.type === 'phase') busyStep(ev.text);
+      if (ev.type === 'start') {
+        total = ev.todo;
+        for (const n of [...rows.keys()]) if (!ev.names.includes(n)) rows.delete(n);
+        for (const n of ev.names) if (!rows.has(n)) rows.set(n, { name: n, status: 'pending', msg: 'Not mirrored yet.' });
+        busyStep(total ? `${total} repo${total > 1 ? 's' : ''} to look at…` : 'All repos are already done.', 0, total);
+      }
+      if (ev.type === 'row') {
+        rows.set(ev.row.name, { ...rows.get(ev.row.name), ...ev.row });
+        busyStep(null, ++checked, total);
+      }
+      if (ev.type === 'plan') {
+        if (!ev.todo.length) {
+          $('phase').textContent = `Nothing to do. All ${ev.total} repos are already mirrored.`;
+          openModal({ kind: 'ok', title: 'Nothing to do', text: `All ${ev.total} repos are already mirrored to GitHub and GitLab.`, actions: okBtn() });
+          return;
+        }
+        const n = ev.todo.length;
+        setFilter('pending');
+        openModal({
+          kind: 'info',
+          title: `${n} repo${n > 1 ? 's' : ''} will be set up`,
+          text: `${ev.already} already done and will be left alone. Nothing has been changed yet.`,
+          body: listHtml(ev.todo.map((name) => [name, rows.get(name)?.msg || ''])),
+          actions: [
+            { label: 'Cancel', ghost: true, onClick: () => { $('phase').textContent = 'Cancelled. Nothing was changed.'; } },
+            { label: 'Confirm & start', onClick: () => runPlan(ev.todo) },
+          ],
+        });
+      }
+      if (ev.type === 'fatal') openModal({ kind: 'err', title: 'Check failed', text: ev.error, actions: okBtn() });
+    });
+  } catch (err) {
+    if (!err.handled) openModal({ kind: 'err', title: 'Check failed', text: err.message, actions: okBtn() });
+  }
+  if (modalLocked) closeModal(); // stream ended without a final event
+}
+
+// Step 2: do it, for exactly the confirmed repos
+async function runPlan(names, go = (on) => stream('/api/start', { names }, on)) {
+  busyModal('Setting up mirrors', 'This runs on the server, so you can close this page. Reopen it any time to see progress.');
+  busyStep('Starting…', 0, names.length);
+  let finished = 0;
+  try {
+    await go((ev) => {
+      if (ev.type === 'phase') busyStep(ev.text);
+      if (ev.type === 'row') {
+        rows.set(ev.row.name, { ...rows.get(ev.row.name), ...ev.row });
+        if (ev.index) busyStep(`Working on ${ev.row.name}…`);
+        else busyStep(null, ++finished, names.length);
+      }
+      if (ev.type === 'done') {
+        const c = ev.counts;
+        const parts = [c.ok && `${c.ok} set up`, c.skip && `${c.skip} already done`, c.warn && `${c.warn} with notes`, c.error && `${c.error} failed`].filter(Boolean);
+        $('phase').textContent = `Finished: ${parts.join(', ')}.`;
+        $('summary').textContent = `${ev.mirrored} of ${rows.size} mirrored · last run ${when(ev.lastRun)}`;
+        setFilter(c.error || c.warn ? 'problems' : 'all');
+        const issues = names.map((n) => rows.get(n)).filter((r) => r && isProblem(r));
+        openModal({
+          kind: c.error ? 'err' : c.warn ? 'warn' : 'ok',
+          title: c.error ? 'Finished with errors' : 'All done',
+          text: `${parts.join(', ')}.`,
+          body: issues.length ? listHtml(issues.map((r) => [r.name, r.msg, r.status === 'error' ? 'fail' : 'warn'])) : '',
+          actions: okBtn(),
+        });
+      }
+      if (ev.type === 'fatal') openModal({ kind: 'err', title: 'Run stopped', text: ev.error, actions: okBtn() });
+    });
+  } catch (err) {
+    if (!err.handled) openModal({ kind: 'err', title: 'Run stopped', text: err.message, actions: okBtn() });
+  }
+  if (modalLocked) closeModal();
+}
+
+// ---------- load ----------
+
+async function loadState() {
+  const s = await (await api('/api/state')).json();
+  if (s.blocked) return showBlocked();
+  if (s.hasTokens && s.locked) return showLocked();
+  meta = s.hasTokens ? s.meta : null;
+  rows.clear();
+  if (meta) for (const [name, d] of Object.entries(s.done || {}).sort(([a], [b]) => a.localeCompare(b))) {
+    rows.set(name, { name, github: 'ok', gitlab: 'ok', status: d.note ? 'warn' : 'skip', msg: d.note || `Mirrored ${when(d.at)}.`, glPath: d.glPath });
+  }
+  $('summary').textContent = meta && s.lastRun ? `${rows.size} mirrored · last run ${when(s.lastRun)}` : '';
+  render();
+  showAccounts(!meta);
+  resetHealth();
+  // A job is running, or finished while we were away and we haven't shown it yet: reattach.
+  const j = s.job;
+  if (meta && j && (!j.done || j.id !== localStorage.getItem('c2gg-seen'))) {
+    if (j.kind === 'plan') checkRepos(attachJob); else runPlan(j.names, attachJob);
+  }
+}
+
+// ---------- unlock / lock ----------
+
+$('unlockForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const password = $('unlockPassword').value;
+  if (!password) return;
+  busyModal('Unlocking', 'Checking your password.');
+  busyStep('One moment…');
+  try {
+    const out = await (await api('/api/unlock', { method: 'POST', body: { password } })).json();
+    if (out.error) throw new Error(out.error);
+    closeModal();
+    await loadState();
+  } catch (err) {
+    if (document.body.dataset.view === 'blocked') return;
+    $('unlockPassword').value = '';
+    openModal({ kind: 'err', title: 'Couldn\'t unlock', text: err.message, actions: okBtn(() => $('unlockPassword').focus()) });
+  }
+};
+
+$('lockBtn').onclick = async () => {
+  try { await api('/api/lock', { method: 'POST', body: {} }); } catch {}
+  showLocked();
+};
+
+// ---------- export / import ----------
+
+$('exportBtn').onclick = async () => {
+  busyModal('Exporting', 'Preparing your config file.');
+  busyStep('One moment…');
+  try {
+    const cfg = await (await api('/api/export')).json();
+    if (cfg.error) throw new Error(cfg.error);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `c2gg-config-${new Date().toLocaleDateString('en-CA')}.json` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    openModal({
+      kind: 'ok', title: 'Config exported',
+      text: 'Your tokens are inside, still encrypted with your c2gg password. To use it on another computer, choose Import config there and enter the same password.',
+      actions: okBtn(),
+    });
+  } catch (err) {
+    if (!err.handled) openModal({ kind: 'err', title: 'Couldn\'t export', text: err.message, actions: okBtn() });
+  }
+};
+
+function pickImport() {
+  if (!meta) return $('importFile').click();
+  openModal({
+    kind: 'warn', title: 'Replace your current accounts?',
+    text: 'Importing replaces the saved tokens, accounts and repo list on this computer with the ones in the file.',
+    actions: [{ label: 'Cancel', ghost: true }, { label: 'Choose file', onClick: () => $('importFile').click() }],
+  });
+}
+$('importBtn').onclick = pickImport;
+$('setupImportBtn').onclick = pickImport;
+
+$('importFile').onchange = async () => {
+  const file = $('importFile').files[0];
+  $('importFile').value = '';
+  if (!file) return;
+  let config;
+  try {
+    config = JSON.parse(await file.text());
+    if (config.format !== 'c2gg-config') throw new Error();
+  } catch {
+    return openModal({ kind: 'err', title: 'Not a c2gg config', text: `"${file.name}" isn't a config file exported from c2gg.`, actions: okBtn() });
+  }
+  const who = config.meta ? `Codeberg ${config.meta.codebergUser} → GitHub ${config.meta.githubOwner} + GitLab ${config.meta.gitlabNamespace}` : '';
+  const doImport = async () => {
+    const password = $('importPw').value;
+    busyModal('Importing', 'Unlocking the file and saving it on this computer.');
+    busyStep('One moment…');
+    try {
+      const out = await (await api('/api/import', { method: 'POST', body: { config, password } })).json();
+      if (out.error) throw new Error(out.error);
+      await loadState();
+      openModal({ kind: 'ok', title: 'Config imported', text: who || 'Your accounts are ready.', actions: okBtn() });
+    } catch (err) {
+      if (!err.handled && document.body.dataset.view !== 'blocked') openModal({ kind: 'err', title: 'Couldn\'t import', text: err.message, actions: okBtn() });
+    }
+  };
+  openModal({
+    kind: 'info', title: 'Import config',
+    text: who,
+    body: '<label>Password used when this file was exported<input type="password" id="importPw" autocomplete="off"></label>',
+    actions: [{ label: 'Cancel', ghost: true }, { label: 'Import', onClick: doImport }],
+  });
+  $('importPw').focus();
+  $('importPw').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('mFoot').lastElementChild.click(); } };
+};
+
+loadState().catch((err) => { if (!err.handled) { console.error(err); showAccounts(false); } });
+</script>
+</body>
+</html>
